@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ma Airtable Library
  * Description: Syncs Airtable library records into WordPress book posts, plus search and highlights shortcodes.
- * Version: 0.3.29
+ * Version: 0.3.30
  * Author: Ma's House
  */
 
@@ -22,7 +22,7 @@ define( 'MA_LIBRARY_LOAN_REMINDER_HOOK', 'ma_library_loan_return_reminders' );
 define( 'MA_LIBRARY_PATRONS_TABLE', 'Library Patrons' );
 define( 'MA_LIBRARY_SYNC_LOCK', 'ma_library_sync_lock' );
 define( 'MA_LIBRARY_SYNC_BATCH_SIZE', 10 );
-define( 'MA_LIBRARY_VERSION', '0.3.29' );
+define( 'MA_LIBRARY_VERSION', '0.3.30' );
 
 add_filter( 'cron_schedules', 'ma_library_cron_schedules' );
 function ma_library_cron_schedules( $schedules ) {
@@ -773,9 +773,13 @@ function ma_library_rest_checkout( WP_REST_Request $request ) {
 }
 
 function ma_library_verify_turnstile( WP_REST_Request $request ) {
+	$site_key = get_option( MA_LIBRARY_OPTION_TURNSTILE_SITE_KEY, '' );
 	$secret = get_option( MA_LIBRARY_OPTION_TURNSTILE_SECRET_KEY, '' );
 	$token = sanitize_text_field( (string) $request->get_param( 'turnstileToken' ) );
-	if ( ! $secret || ! $token ) {
+	if ( ! $site_key && ! $secret ) {
+		return true;
+	}
+	if ( ! $site_key || ! $secret || ! $token ) {
 		return new WP_Error( 'ma_library_checkout_verification_required', 'Please complete the quick security check and try again.', array( 'status' => 403 ) );
 	}
 
@@ -1984,10 +1988,8 @@ function ma_library_checkout_form( $post_id = 0, $title = '' ) {
 			</label>
 			<?php if ( get_option( MA_LIBRARY_OPTION_TURNSTILE_SITE_KEY, '' ) ) : ?>
 				<div class="cf-turnstile" data-sitekey="<?php echo esc_attr( get_option( MA_LIBRARY_OPTION_TURNSTILE_SITE_KEY, '' ) ); ?>" data-action="library_checkout" data-appearance="interaction-only" data-theme="auto"></div>
-			<?php else : ?>
-				<p class="ma-library-checkout__security">Checkout is temporarily unavailable while its security check is configured.</p>
 			<?php endif; ?>
-			<button type="submit" <?php disabled( 'On Loan' === $status || ! get_option( MA_LIBRARY_OPTION_TURNSTILE_SITE_KEY, '' ) ); ?>><?php echo 'On Loan' === $status ? 'Currently On Loan' : 'Confirm Physical Book Checkout'; ?></button>
+			<button type="submit" <?php disabled( 'On Loan' === $status ); ?>><?php echo 'On Loan' === $status ? 'Currently On Loan' : 'Confirm Physical Book Checkout'; ?></button>
 			<p class="ma-library-checkout__message" aria-live="polite"></p>
 		</form>
 	</div>

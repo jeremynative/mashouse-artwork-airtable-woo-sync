@@ -250,7 +250,7 @@
 		message.textContent = "Please confirm that you are at Ma's House and have the physical book in hand.";
 		return;
 	  }
-      if (!payload.turnstileToken) {
+      if (MaLibrary.turnstileSiteKey && !payload.turnstileToken) {
         message.textContent = "Please wait for the quick security check, then try again.";
         return;
       }
