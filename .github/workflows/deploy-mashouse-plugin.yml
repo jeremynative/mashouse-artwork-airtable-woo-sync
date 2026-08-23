@@ -13,6 +13,7 @@ on:
       - "ma-collection-page.php"
       - "ma-fsposter-story-layout-guard.php"
       - "ma-library-fsposter-highlights/**"
+      - "ma-airtable-library/**"
       - "README.md"
       - "assets/**"
       - ".github/workflows/deploy-mashouse-plugin.yml"
@@ -37,6 +38,7 @@ jobs:
           php -l ma-fsposter-story-layout-guard.php
           php -l ma-library-fsposter-highlights/ma-library-fsposter-highlights.php
           php -l ma-library-fsposter-highlights/wp-cli-schedule-makeup.php
+          php -l ma-airtable-library/ma-airtable-library.php
 
       - name: Prepare SSH
         run: |
@@ -51,6 +53,7 @@ jobs:
             --exclude ".git/" \
             --exclude ".github/" \
             --exclude "DEPLOYMENT.md" \
+            --exclude "ma-airtable-library/" \
             --exclude "ma-performance-stability-guard.php" \
             --exclude "ma-site-integrity-guard.php" \
             --exclude "ma-visit-contact-page.php" \
@@ -98,6 +101,13 @@ jobs:
              mv /tmp/ma-library-fsposter-highlights \"\$WP_ROOT/wp-content/plugins/ma-library-fsposter-highlights\"; \
              rm -rf /tmp/ma-library-fsposter-highlights /tmp/ma-library-fsposter-highlights.tgz"
 
+      - name: Deploy library checkout plugin
+        run: |
+          rsync -az --delete \
+            -e "ssh -4 -o StrictHostKeyChecking=accept-new -i ~/.ssh/siteground_key -p ${{ secrets.SITEGROUND_PORT }}" \
+            ma-airtable-library/ \
+            "${{ secrets.SITEGROUND_USER }}@${{ secrets.SITEGROUND_HOST }}:${{ secrets.MASHOUSE_PLUGIN_PATH }}/../ma-airtable-library/"
+
       - name: Schedule one-time replacement library highlight
         if: github.event_name == 'push' && github.event.head_commit.message == 'Fix library highlight rotation and schedule makeup'
         run: |
@@ -117,7 +127,10 @@ jobs:
              test -f \"\$WP_ROOT/wp-content/mu-plugins/ma-visit-contact-page.php\" && \
              test -f \"\$WP_ROOT/wp-content/mu-plugins/ma-collection-page.php\" && \
              test -f \"\$WP_ROOT/wp-content/mu-plugins/ma-fsposter-story-layout-guard.php\" && \
-             test -f \"\$WP_ROOT/wp-content/plugins/ma-library-fsposter-highlights/ma-library-fsposter-highlights.php\""
+             test -f \"\$WP_ROOT/wp-content/plugins/ma-library-fsposter-highlights/ma-library-fsposter-highlights.php\" && \
+             test -f \"\$WP_ROOT/wp-content/plugins/ma-airtable-library/ma-airtable-library.php\" && \
+             test -f \"\$WP_ROOT/wp-content/plugins/ma-airtable-library/assets/ma-library.js\" && \
+             test -f \"\$WP_ROOT/wp-content/plugins/ma-airtable-library/assets/ma-library.css\""
 
       - name: Repair future FS Poster event story settings
         run: |
@@ -170,10 +183,12 @@ jobs:
         run: |
           for URL in \
             "https://www.mashouse.studio/visit/" \
-            "https://www.mashouse.studio/collection-artworks/"; do
+            "https://www.mashouse.studio/collection-artworks/" \
+            "https://www.mashouse.studio/library/checkout/"; do
             case "$URL" in
               */visit/) MARKER="ma-contact-page" ;;
               */collection-artworks/) MARKER="ma-collection-page" ;;
+              */library/checkout/) MARKER="Physical books only" ;;
             esac
 
             HEALTHY=0
