@@ -1,0 +1,25 @@
+name: Deploy social sold/past-show guard (mu-plugin only)
+
+on:
+  push:
+    branches:
+      - social-guard-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint
+        run: php -l .github/mu-plugins/ma-social-sold-ended-guard.php
+      - name: Prepare SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SITEGROUND_SSH_KEY }}" > ~/.ssh/k && chmod 600 ~/.ssh/k
+      - name: Upload mu-plugin and check script
+        run: |
+          S="ssh -4 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -i $HOME/.ssh/k -p ${{ secrets.SITEGROUND_PORT }}"
+          T="${{ secrets.SITEGROUND_USER }}@${{ secrets.SITEGROUND_HOST }}"
+          rsync -az -e "$S" .github/mu-plugins/ma-social-sold-ended-guard.php "$T:/home/customer/www/mashouse.studio/public_html/wp-content/mu-plugins/ma-social-sold-ended-guard.php"
+          rsync -az -e "$S" .github/mu-plugins/check-guard.php "$T:/home/customer/check-guard.php"
+          $S "$T" 'cd /home/customer/www/mashouse.studio/public_html && php -l wp-content/mu-plugins/ma-social-sold-ended-guard.php && wp eval-file /home/customer/check-guard.php; rm -f /home/customer/check-guard.php'
