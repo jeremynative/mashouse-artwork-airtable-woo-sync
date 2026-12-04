@@ -1,1 +1,0 @@
-wp eval 'foreach([44237,44232,44264] as $i){ $c=ma_fims_build_artwork_caption($i,"instagram"); echo "$i giftshop=".(strpos($c,"gift shop")!==false?"yes":"NO")."\n"; } echo ma_fims_build_artwork_caption(44264,"threads"),"\n";' 2>&1 | grep -v "^PHP \(Deprecated\|Notice\|Warning\)" | head -60
