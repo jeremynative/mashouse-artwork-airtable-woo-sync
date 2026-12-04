@@ -4,7 +4,7 @@
  * Description: Blocks FS Poster from posting artwork products that are sold (Airtable "In Collection"/Sold),
  *              no longer on loan / on view, hidden, or whose text still says "on view" for a show that has ended.
  *              Applies to every planner and manual schedule; also removes such works from the two artwork planner pools.
- * Version: 1.0.0
+ * Version: 1.1.0
  * 2026-12-04 (Claude): Jeremy — The Golden Oyster (#532, sold) was posted by "Ma's House Collection Highlights"
  *              with "Available / inquire" and Green Hill "Currently on view" after the show closed. Never again.
  */
@@ -81,6 +81,30 @@ function ma_ssg_block_reason($post_id) {
     return '';
 }
 
+/** Removes a "Currently on view" heading+paragraph whose last date has passed. */
+function ma_ssg_strip_ended_on_view($html) {
+    return preg_replace_callback('#<h3[^>]*>\s*Currently on view\s*</h3>\s*<p[^>]*>(.*?)</p>\s*#is', function ($m) {
+        $end = ma_ssg_on_view_end_from_text('Currently on view ' . $m[1]);
+        return ($end && $end < ma_ssg_today()->format('Y-m-d')) ? '' : $m[0];
+    }, (string) $html);
+}
+// Product pages never show "Currently on view" for a show that has ended (the sync only rewrites text on the next sync).
+add_filter('the_content', function ($c) { return get_post_type() === 'product' ? ma_ssg_strip_ended_on_view($c) : $c; }, 20);
+add_filter('woocommerce_short_description', 'ma_ssg_strip_ended_on_view', 20);
+
+/** Collection Highlights may only post works Ma's House owns (Airtable "Ma's House Collection"). */
+function ma_ssg_is_owned_collection($post_id) {
+    $a = strtolower(trim((string) get_post_meta($post_id, 'ma_artwork_availability', true)));
+    return $a === "ma's house collection" || (string) get_post_meta($post_id, '_ma_collection_only', true) === '1';
+}
+function ma_ssg_planner_title($object) {
+    $schedule = (is_object($object) && method_exists($object, 'getSchedule')) ? $object->getSchedule() : null;
+    $pid = $schedule ? (int) $schedule->planner_id : 0;
+    if (!$pid) return '';
+    global $wpdb;
+    return (string) $wpdb->get_var($wpdb->prepare("SELECT title FROM {$wpdb->prefix}fsp_planners WHERE id=%d", $pid));
+}
+
 // Last-mile: runs before the other safety filters (priority 1) for every FS Poster send.
 add_filter('fsp_schedule_posting_data', 'ma_ssg_preflight', 1, 2);
 function ma_ssg_preflight($data, $object) {
@@ -88,6 +112,9 @@ function ma_ssg_preflight($data, $object) {
     if ($id && get_post_type($id) === 'product') {
         $reason = ma_ssg_block_reason($id);
         if ($reason) throw new RuntimeException('Ma social safety (sold/past show): ' . $reason . '. Not posted.');
+        if (ma_ssg_planner_title($object) === "Ma's House Collection Highlights" && !ma_ssg_is_owned_collection($id)) {
+            throw new RuntimeException("Ma social safety: Collection Highlights only posts works Ma's House owns. Not posted.");
+        }
     }
     return $data;
 }
@@ -99,12 +126,16 @@ function ma_ssg_clean_planner_pools() {
     global $wpdb;
     $table = $wpdb->prefix . 'fsp_planners';
     if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table)) !== $table) return;
-    $rows = $wpdb->get_results($wpdb->prepare("SELECT id,selected_posts FROM $table WHERE title IN (%s,%s)", "Ma's House Artwork For Sale", "Ma's House Collection Highlights"));
+    $rows = $wpdb->get_results($wpdb->prepare("SELECT id,title,selected_posts FROM $table WHERE title IN (%s,%s)", "Ma's House Artwork For Sale", "Ma's House Collection Highlights"));
     foreach ($rows as $row) {
         $ids = array_filter(array_map('intval', explode(',', (string) $row->selected_posts)), function ($i) { return $i > 0; });
         if (!$ids) continue;
         $keep = array();
-        foreach ($ids as $i) if (!ma_ssg_block_reason($i)) $keep[] = $i;
+        foreach ($ids as $i) {
+            if (ma_ssg_block_reason($i)) continue;
+            if ($row->title === "Ma's House Collection Highlights" && !ma_ssg_is_owned_collection($i)) continue;
+            $keep[] = $i;
+        }
         $selection = $keep ? implode(',', $keep) : '-1';
         if ($selection !== (string) $row->selected_posts) $wpdb->update($table, array('selected_posts' => $selection), array('id' => (int) $row->id));
     }
