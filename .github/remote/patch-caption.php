@@ -45,16 +45,10 @@ A4
 B4
 ];
 $rep[] = [<<<'A5'
-$caption .= "
-
-View / inquire:
-" . $link;
+$caption .= "\n\nView / inquire:\n" . $link;
 A5
 , <<<'B5'
-$caption .= "
-
-" . ( $ma_fims_for_sale_now ? 'View / inquire:' : 'See more:' ) . "
-" . $link;
+$caption .= "\n\n" . ( $ma_fims_for_sale_now ? 'View / inquire:' : 'See more:' ) . "\n" . $link;
 B5
 ];
 $rep[] = [<<<'A6'
